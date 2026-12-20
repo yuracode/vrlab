@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Cloudflareで作るときのプロジェクト名も、これと同じにする
+  "name": "vr-lab",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "WorkStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkStore"] }]
+}

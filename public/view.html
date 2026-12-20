@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRで見る</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body { flex-direction: column; }
+#top { display: flex; gap: 16px; align-items: center; padding: 10px 16px; font-size: 18px; }
+#top .msg { flex: 1; }
+#top .msg, #top button { font-size: 18px; }
+/* VRButton は文字の大きさを直接指定しているので、上書きする */
+#stage > button, #stage > a { font-size: 18px !important; width: 240px !important; left: calc(50% - 120px) !important; opacity: 1 !important; background: #26343f !important; }
+/* VRButton の z-index は999。それより手前に出す */
+#pad { position: fixed; inset: 0; z-index: 1000; background: #17202a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+#pad p { margin: 0; font-size: 22px; }
+#shown { font-size: 52px; font-weight: bold; letter-spacing: 14px; padding-left: 14px; color: #ffb199; line-height: 1.1; }
+#keys { display: grid; grid-template-columns: repeat(3, 104px); gap: 10px; }
+#keys button { font-size: 28px; height: 68px; }
+#keys .word { font-size: 18px; }
+#padmsg { min-height: 26px; font-size: 18px; color: #ffb3b3; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="top">
+  <span>番号 <b id="now"></b></span>
+  <div id="msg" class="msg" role="status"></div>
+  <button class="ui" id="change">番号を変える</button>
+</div>
+<div id="stage"></div>
+<div id="pad">
+  <p>PCに出ている番号を入れてね</p>
+  <div id="shown" aria-live="polite">----</div>
+  <div id="keys"></div>
+  <div id="padmsg" role="alert"></div>
+</div>
+<script type="module" src="/view.js"></script>
+</body>
+</html>
