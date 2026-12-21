@@ -26,4 +26,19 @@ loop((t) => {
     tama[i].position.set(i * 0.3 - 1.65, y, -1);
   }
 });
+`,
+`// ④ 葉っぱや輪をさわってみよう（PCはクリック、Questはトリガー）
+const miki = cylinder({ color: "sienna", size: 0.1, height: 0.8 });
+miki.position.set(-0.4, 0.4, 0);
+const happa = cone({ color: "green", size: 0.7, height: 1 });
+happa.position.set(-0.4, 1.3, 0);
+const wa = ring({ color: "gold", size: 0.5 });
+wa.position.set(0.5, 1.2, 0);
+
+touch(happa, () => {
+  happa.material.color.set("hotpink");
+});
+touch(wa, () => {
+  wa.rotation.y += 0.5;
+});
 `];

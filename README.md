@@ -28,6 +28,8 @@ npm run dev
 | Questが確かめる間隔（5秒） | `public/view.js` の `CHECK_MS` |
 | 作品を残す日数（30日） | `src/index.js` の `KEEP_MS` |
 
+設計の理由と、これから足す機能の候補は [docs/adr](docs/adr/README.md) にある。
+
 ## 知っておくこと
 
 - 保存するのは番号・コード・保存時刻と、書きかえ用の鍵だけ。名前は保存しない

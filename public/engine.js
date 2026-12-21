@@ -79,9 +79,10 @@ function add(geometry, color) {
   return m;
 }
 const api = {
-  box: ({ color = 'orange', size = 0.3 } = {}) => add(new THREE.BoxGeometry(size, size, size), color),
+  box: ({ color = 'orange', size = 0.3, width = size, height = size, depth = size } = {}) =>
+    add(new THREE.BoxGeometry(width, height, depth), color),
   ball: ({ color = 'orange', size = 0.3 } = {}) => add(new THREE.SphereGeometry(size / 2, 24, 16), color),
-  cone: ({ color = 'orange', size = 0.3 } = {}) => add(new THREE.ConeGeometry(size / 2, size, 24), color),
+  cone: ({ color = 'orange', size = 0.3, height = size } = {}) => add(new THREE.ConeGeometry(size / 2, height, 24), color),
   sky: (color) => { scene.background = toColor(color); },
   loop: (f) => {
     if (typeof f !== 'function') throw new Error('loop のかっこの中は、(t) => { } の形で書いてね');
@@ -89,6 +90,90 @@ const api = {
   },
   random: (min, max) => min + Math.random() * (max - min),
 };
+// あとから足した命令。前の作品が同じ名前の変数を使っていても動くように、api と分けて渡す（docs/adr/0005）
+const moreApi = {
+  cylinder: ({ color = 'orange', size = 0.3, height = size } = {}) =>
+    add(new THREE.CylinderGeometry(size / 2, size / 2, height, 24), color),
+  ring: ({ color = 'orange', size = 0.3 } = {}) => add(new THREE.TorusGeometry(size * 0.4, size * 0.1, 12, 32), color),
+  touch: (shape, f) => {
+    if (!shape?.isObject3D || typeof f !== 'function')
+      throw new Error('touch のかっこの中は、(形, () => { }) の形で書いてね');
+    touches.set(shape, f);
+  },
+};
+
+// ===== さわる（docs/adr/0006） =====
+const LINE = 5; // 何にも当たっていないときの、コントローラーの線の長さ（m）
+const touches = new Map(); // 形 → さわったときにすること
+const ray = new THREE.Raycaster();
+
+// いま ray が当たっている、いちばん手前の形。hako.visible = false で消した形は通りぬける
+const hitNow = () => ray.intersectObject(world).find((h) => h.object.visible);
+// 当たった形か、それをのせている形のうち、list に入っているもの
+function findIn(list, hit) {
+  for (let o = hit?.object; o; o = o.parent) if (list.has(o)) return o;
+  return null;
+}
+function doTouch(shape) {
+  const f = touches.get(shape);
+  if (!f) return;
+  try { f(); } catch (e) { onError(explain(e)); }
+}
+
+// PC：クリック。視点を回すドラッグでは反応しない
+const canvas = renderer.domElement;
+let press = null; // { shape, x, y }
+function aimMouse(e) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+}
+const movedFar = (e) => Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
+canvas.addEventListener('pointerdown', (e) => {
+  press = null;
+  if (!e.isPrimary || e.button !== 0 || renderer.xr.isPresenting) return;
+  aimMouse(e);
+  press = { shape: findIn(touches, hitNow()), x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (press && movedFar(e)) press = null;
+  if (e.buttons || renderer.xr.isPresenting) return;
+  aimMouse(e);
+  canvas.style.cursor = touches.size && findIn(touches, hitNow()) ? 'pointer' : '';
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!e.isPrimary) return;
+  if (press && !movedFar(e)) doTouch(press.shape);
+  press = null;
+});
+canvas.addEventListener('pointercancel', () => { press = null; });
+
+// Quest：コントローラーの線を当てて、トリガーを引く
+const hands = [0, 1].map((i) => {
+  const hand = renderer.xr.getController(i);
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]),
+    new THREE.LineBasicMaterial({ color: 0xffffff }));
+  hand.add(line);
+  rig.add(hand); // VRに入ると rig が動くので、その下に置く
+  hand.addEventListener('selectstart', () => {
+    aimHand(hand);
+    doTouch(findIn(touches, hitNow()));
+  });
+  return { hand, line };
+});
+function aimHand(hand) {
+  hand.updateWorldMatrix(true, false);
+  ray.setFromXRController(hand);
+}
+// 線は touch を使った作品だけに出す。形に当たったら、そこで止める
+function drawLines() {
+  for (const { hand, line } of hands) {
+    line.visible = renderer.xr.isPresenting && touches.size > 0;
+    if (!line.visible || !hand.visible) continue;
+    aimHand(hand);
+    line.scale.z = hitNow()?.distance ?? LINE;
+  }
+}
 
 // ===== 実行 =====
 function explain(e) {
@@ -98,14 +183,21 @@ function explain(e) {
   if ((r = m.match(/^(.+) is not defined/))) hint = '「' + r[1] + '」が見つからないよ。つづりか、文字を囲む " を確かめてね';
   else if ((r = m.match(/^(.+) is not a function/))) hint = '「' + r[1] + '」という命令はないよ。つづりを確かめてね';
   else if ((r = m.match(/^Identifier '(.+)' has already been declared/))) hint = '「' + r[1] + '」という名前はもう使われているよ。別の名前にしてね';
+  else if ((r = m.match(/^Cannot access '(.+)' before initialization/))) hint = '「' + r[1] + '」を、作る前に使っているよ。順番を確かめてね。命令と同じ名前なら、別の名前にしてね';
   else if (/^Assignment to constant variable/.test(m)) hint = 'const で作ったものは、あとから入れかえられないよ。let にしてね';
   else if (/^Maximum call stack/.test(m)) hint = '命令が自分自身を呼び続けているみたい。止まる条件を確かめてね';
   else if (/[ぁ-ん]/.test(m)) hint = m; // このファイルで出した日本語のエラー
   else if (e instanceof SyntaxError) hint = '書き方のどこかが違うみたい。かっこ ( ) { } や " 、カンマの数を確かめてね\n（' + m + '）';
   const at = String(e && e.stack || '').match(/<anonymous>:(\d+):\d+/);
-  // new Function が足す2行と "use strict" の1行を引く
+  // new Function が足す2行と、compile が足す1行を引く
   const line = !(e instanceof SyntaxError) && at ? Number(at[1]) - 3 : 0;
   return (line > 0 ? line + '行目：' : '') + hint;
+}
+
+// moreApi は外側の関数で渡すので、生徒のコードで同じ名前を作れる
+function compile(source) {
+  return new Function(...Object.keys(moreApi),
+    'return function (' + Object.keys(api) + ') { "use strict";\n' + source + '\n}')(...Object.values(moreApi));
 }
 
 let onError = () => {};
@@ -118,10 +210,12 @@ export function run(source) {
   world = new THREE.Group();
   scene.add(world);
   loops = [];
+  touches.clear();
+  press = null;
   scene.background = new THREE.Color(0x202830);
   startTime = performance.now();
   try {
-    new Function(...Object.keys(api), '"use strict";\n' + source)(...Object.values(api));
+    compile(source)(...Object.values(api));
     for (const f of loops) f(0); // loop の中の間違いも、ここで見つける
     return { count: world.children.length };
   } catch (e) {
@@ -135,6 +229,7 @@ renderer.setAnimationLoop(() => {
   try { for (const f of loops) f(t); }
   catch (e) { loops = []; onError(explain(e)); }
   if (!renderer.xr.isPresenting) controls.update();
+  drawLines();
   renderer.render(scene, camera);
 });
 
