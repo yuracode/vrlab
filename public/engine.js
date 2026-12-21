@@ -44,9 +44,11 @@ renderer.xr.addEventListener('sessionstart', () => {
   savedPos.copy(camera.position);
   controls.enabled = false;
   rig.position.set(0, 0, 1.5);
+  keys.clear();
 });
 renderer.xr.addEventListener('sessionend', () => {
   rig.position.set(0, 0, 0);
+  rig.rotation.y = 0;
   camera.position.copy(savedPos);
   camera.scale.set(1, 1, 1);
   camera.fov = 60;
@@ -55,6 +57,60 @@ renderer.xr.addEventListener('sessionend', () => {
   controls.enabled = true;
   controls.update();
 });
+
+// ===== 見る人の移動と回転（docs/adr/0009、0011） =====
+// VR：左スティックで移動、右スティックで回転。PC：WASDで移動、QEで回転。どの作品でも使える
+const SPEED = 1.5; // 移動の速さ（m/秒）
+const TURN = Math.PI / 2; // 右スティックをいっぱいに倒したときに回る速さ（1秒に90度）
+const KEY_TURN = Math.PI / 3; // QEを押している間に回る速さ（1秒に60度）
+const PLAY = 0.15; // これより小さい倒れ方は、動かしていないとみなす
+const UP = new THREE.Vector3(0, 1, 0);
+const step = new THREE.Vector3(), eye = new THREE.Vector3();
+let lastMove = 0;
+
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  // e.code はキーの場所なので、日本語入力がオンでも使える
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('textarea, input')) return;
+  if (/^Key[QWEASD]$/.test(e.code)) keys.add(e.code);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const pushed = (plus, minus) => keys.has('Key' + plus) - keys.has('Key' + minus);
+
+// x は右、y は後ろへの倒れ方。step に、水平に動く量を入れる
+function setStep(x, y, dt) {
+  // 真下を見ていても向きが決まるように、顔の右方向から前を求める
+  const r = eye.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+  return step.set(r.x * x - r.z * y, 0, r.z * x + r.x * y).multiplyScalar(SPEED * dt / Math.max(1, Math.hypot(x, y)));
+}
+function moveAround() {
+  const now = performance.now();
+  const dt = Math.min((now - lastMove) / 1000, 0.1); // 止まっていたあとに、大きく飛ばない
+  lastMove = now;
+  if (renderer.xr.isPresenting) moveInVR(dt);
+  else if (keys.size) moveOnPC(dt);
+}
+function moveInVR(dt) {
+  for (const { gamepad, handedness } of renderer.xr.getSession().inputSources) {
+    const [, , x = 0, y = 0] = gamepad?.axes ?? [];
+    if (handedness !== 'right') {
+      if (Math.hypot(x, y) > PLAY) rig.position.add(setStep(x, y, dt));
+    } else if (Math.abs(x) > PLAY) {
+      // 部屋の中で立っている場所がずれていても、その場で回るように、目の位置を中心にする
+      const angle = -x * TURN * dt;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      rig.position.sub(eye).applyAxisAngle(UP, angle).add(eye);
+      rig.rotation.y += angle;
+    }
+  }
+}
+function moveOnPC(dt) {
+  setStep(pushed('D', 'A'), pushed('S', 'W'), dt);
+  camera.position.add(step);
+  // マウスで回すときの中心も一緒に動かす
+  controls.target.add(step).sub(camera.position).applyAxisAngle(UP, pushed('Q', 'E') * KEY_TURN * dt).add(camera.position);
+}
 
 // ===== 生徒が使う命令 =====
 const MAX = 1000;
@@ -228,6 +284,7 @@ renderer.setAnimationLoop(() => {
   const t = (performance.now() - startTime) / 1000;
   try { for (const f of loops) f(t); }
   catch (e) { loops = []; onError(explain(e)); }
+  moveAround();
   if (!renderer.xr.isPresenting) controls.update();
   drawLines();
   renderer.render(scene, camera);

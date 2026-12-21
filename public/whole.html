@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回る箱のプログラム全体</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+#left { width: 56%; display: flex; flex-direction: column; padding: 12px; gap: 10px; }
+#left p { margin: 0; font-size: 15px; line-height: 1.6; }
+#source { flex: 1; min-height: 0; margin: 0; overflow: auto; padding: 12px; font: 15px/1.6 Consolas, Menlo, monospace; background: #0f161d; border: 1px solid #52677a; border-radius: 6px; tab-size: 2; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.bar [aria-pressed=true] { border-color: #ff7043; color: #ffb199; }
+iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 800px) { body { flex-direction: column-reverse; } #left { width: 100%; height: 60%; } }
+</style>
+</head>
+<body>
+<div id="left">
+  <div class="bar">
+    <button class="ui" data-f="box">① 回る箱</button>
+    <button class="ui" data-f="box-move">② 回る箱＋移動</button>
+  </div>
+  <p id="about"></p>
+  <pre id="source" tabindex="0" aria-label="プログラム全体">読みこんでいるよ…</pre>
+  <div><button class="ui" id="copy" disabled>全部コピー</button> <span id="msg" role="status"></span></div>
+</div>
+<div id="stage"><iframe id="frame" title="動いているところ" allow="xr-spatial-tracking"></iframe></div>
+<script type="module" src="/whole.js"></script>
+</body>
+</html>

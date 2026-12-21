@@ -10,6 +10,9 @@ PCで書いた three.js のコードを、番号でつないで Meta Quest で�
 4. ビルドコマンドは空、デプロイコマンドは `npx wrangler deploy`
 5. 以後はpushで自動反映
 
+今の本番（ https://vr-lab.hry-sasaki.workers.dev ）は GitHub とつないでいないので、pushでは変わらない。
+`npx wrangler login` のあと、`npm run deploy` で上書きする。
+
 保存場所（Durable Objects）は、最初のデプロイで自動で作られる。
 
 ## 手元で動かす
@@ -24,11 +27,22 @@ npm run dev
 | 変えたいもの | ファイル |
 |---|---|
 | お手本のコード | `public/samples.js` |
+| 全体を見せるプログラム（① 回る箱、② 移動つき） | `public/box.html` `public/box-move.html` |
+| 移動と回転の速さ | `public/engine.js` の `SPEED` `TURN` `KEY_TURN` |
 | 生徒が使える命令（box など） | `public/engine.js` |
 | Questが確かめる間隔（5秒） | `public/view.js` の `CHECK_MS` |
 | 作品を残す日数（30日） | `src/index.js` の `KEEP_MS` |
 
 設計の理由と、これから足す機能の候補は [docs/adr](docs/adr/README.md) にある。
+
+## 見て回る
+
+| | 移動 | 回転 |
+|---|---|---|
+| Quest | 左スティック | 右スティック |
+| PC | W A S D | Q E、マウスのドラッグ |
+
+PCでは、3Dの画面を一度クリックしてからキーを押す（コードを書いている間は、文字の入力になる）。
 
 ## 知っておくこと
 

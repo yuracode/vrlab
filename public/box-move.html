@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回る箱＋移動</title>
+<style>
+body { margin: 0; overflow: hidden; }
+</style>
+<!-- three.js（3Dの道具）を置いてある場所。
+     下の import で 'three' と書くと、ここのURLから読みこまれる -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+// 「回る箱」に、移動と回転を足したプログラム。★ が足したところ
+//   PC    ：W A S D で移動、Q E で回転（3Dの画面をクリックしてから）
+//   Quest ：左スティックで移動、右スティックで回転
+
+// ========== 1. 3Dの世界を作る ==========
+// scene は舞台。このあと作るものは、scene に入れると見えるようになる
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x202830); // 背景の色
+
+// ========== 2. カメラ（見る人の目） ==========
+// かっこの中は、見える広さ（度）、画面の横÷縦、見える最短の距離、最長の距離（m）
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+// 位置は (横, 高さ, 前後)。右・上・手前が＋。1 が 1m
+camera.position.set(0, 1.6, 0);
+
+// ★ カメラを「台車」にのせる。台車を動かすと、見る人も一緒に動く
+//   VRでは頭の動きがカメラの位置を決めるので、カメラを直接動かすことはできない
+const rig = new THREE.Group();
+rig.add(camera);
+scene.add(rig);
+
+// ========== 3. 光と床 ==========
+// 光がないと、箱は真っ黒に見える
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2)); // 全体を照らす光
+const sun = new THREE.DirectionalLight(0xffffff, 2);         // 太陽のような、向きのある光
+sun.position.set(2, 4, 3);
+scene.add(sun);
+scene.add(new THREE.GridHelper(10, 10)); // 10m の広さを 10 に区切る ＝ 1マス 1m
+
+// ========== 4. 箱 ==========
+// 箱 ＝ 形（geometry）＋ 見た目（material）
+const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3); // 横・高さ・奥行き（m）
+const material = new THREE.MeshStandardMaterial({ color: 'orange' });
+const hako = new THREE.Mesh(geometry, material);
+hako.position.set(0, 1.3, -1.5); // 目の前 1.5m
+scene.add(hako);
+
+// ========== 5. 絵をかく係と、VRに入るボタン ==========
+const renderer = new THREE.WebGLRenderer({ antialias: true }); // antialias：ふちをなめらかに
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true; // VRを使えるようにする
+document.body.append(renderer.domElement, VRButton.createButton(renderer));
+
+// ========== ★ 移動と回転 ==========
+const SPEED = 1.5;           // 移動の速さ（1秒に何m）
+const KEY_TURN = Math.PI / 3; // Q E で回る速さ（1秒に60度）。Math.PI が 180度
+const STICK_TURN = Math.PI / 2; // 右スティックをいっぱいに倒したときに回る速さ（1秒に90度）
+
+// 今押されているキーを覚えておく
+const keys = new Set();
+addEventListener('keydown', (e) => keys.add(e.code));   // W のキーなら 'KeyW'
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());           // 別の画面に移ったら、全部はなしたことにする
+
+const front = new THREE.Vector3(); // 前の向き
+const side = new THREE.Vector3();  // 右の向き
+const up = new THREE.Vector3(0, 1, 0);
+
+// right：右へどれだけ（-1〜1）、forward：前へどれだけ（-1〜1）、seconds：前の絵からの時間
+function move(right, forward, seconds) {
+  camera.getWorldDirection(front); // 見ている向きを調べる
+  front.y = 0;                     // 上や下を見ていても、水平に進む
+  front.normalize();               // 長さを 1 にそろえる
+  side.crossVectors(front, up);    // 前と上から、右の向きを求める
+  rig.position.addScaledVector(front, forward * SPEED * seconds);
+  rig.position.addScaledVector(side, right * SPEED * seconds);
+}
+
+function moveByKeys(seconds) {
+  // 押していれば true。引き算すると true は 1、false は 0 になる
+  move(keys.has('KeyD') - keys.has('KeyA'), keys.has('KeyW') - keys.has('KeyS'), seconds);
+  rig.rotation.y += (keys.has('KeyQ') - keys.has('KeyE')) * KEY_TURN * seconds;
+}
+
+function moveBySticks(seconds) {
+  const session = renderer.xr.getSession();
+  if (!session) return; // VRに入っていない
+  for (const source of session.inputSources) {
+    if (!source.gamepad) continue;
+    // axes の 2番がスティックの左右、3番が前後（前に倒すと -）
+    const x = source.gamepad.axes[2] ?? 0;
+    const y = source.gamepad.axes[3] ?? 0;
+    if (source.handedness === 'left') {
+      if (Math.hypot(x, y) > 0.15) move(x, -y, seconds); // 小さなふるえは無視する
+    }
+    if (source.handedness === 'right') {
+      if (Math.abs(x) > 0.15) rig.rotation.y -= x * STICK_TURN * seconds; // たくさん倒すほど速く回る
+    }
+  }
+}
+
+// ========== 6. くり返し ==========
+// 少し動かして、かく。これを1秒に何十回もくり返すと、動いて見える
+let last = performance.now();
+renderer.setAnimationLoop(() => {
+  // ★ 前の絵からの時間。遅いPCでも速いPCでも、同じ速さで動くようにする
+  const now = performance.now();
+  const seconds = Math.min((now - last) / 1000, 0.1);
+  last = now;
+
+  moveByKeys(seconds);
+  moveBySticks(seconds);
+  hako.rotation.y += 0.01; // 箱を少し回す
+  renderer.render(scene, camera);
+});
+
+// ========== 7. 画面の大きさが変わったら合わせる ==========
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

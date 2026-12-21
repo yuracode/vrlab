@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回る箱</title>
+<style>
+body { margin: 0; overflow: hidden; }
+</style>
+<!-- three.js（3Dの道具）を置いてある場所 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+// 1. 3Dの世界を作る
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x202830);
+
+// 2. カメラ（見る人の目）を、高さ1.6mに置く
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 0);
+
+// 3. 光と床を置く。床の1マスは1m
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+scene.add(new THREE.GridHelper(10, 10));
+
+// 4. 箱を作る。箱 ＝ 形（geometry）＋ 見た目（material）
+const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+const material = new THREE.MeshStandardMaterial({ color: 'orange' });
+const hako = new THREE.Mesh(geometry, material);
+hako.position.set(0, 1.3, -1.5);
+scene.add(hako);
+
+// 5. 画面に絵をかく係と、VRに入るボタンを用意する
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.append(renderer.domElement, VRButton.createButton(renderer));
+
+// 6. 少し回して、かく。これを1秒に何十回もくり返す
+renderer.setAnimationLoop(() => {
+  hako.rotation.y += 0.01;
+  renderer.render(scene, camera);
+});
+
+// 7. 画面の大きさが変わったら合わせる
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
